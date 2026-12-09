@@ -137,7 +137,7 @@ int main(int argc, char** argv) {
         rm_aim::perception::DetectTimingUs timing{};
         auto armors = detector->detect(*slot, &timing);
 
-        // 查询与曝光中点对齐的 IMU 姿态
+        // 查询与曝光中点对齐的 IMU 姿态，并获取当前最新 IMU 状态用于模式切换与控制前馈
         rm_aim::ImuSample synced_imu{};
         const bool has_imu = imu_buffer.query(slot->timestamp_ns, synced_imu);
         if (!has_imu) {
@@ -146,11 +146,15 @@ int main(int argc, char** argv) {
             synced_imu.q = {1.0f, 0.0f, 0.0f, 0.0f};
             synced_imu.bullet_speed = 24.0f;
         }
+        rm_aim::ImuSample latest_imu = synced_imu;
+        if (has_imu) {
+            imu_buffer.latest(latest_imu);
+        }
 
         rm_aim::GimbalCmd cmd{};
 #ifdef RM_AIM_WITH_EIGEN
-        // 下位机处于手操/空闲模式（mode == 0）时自动复位跟踪器与 ROI，避免重新切入自瞄瞬间拉扯
-        if (has_imu && synced_imu.mode == 0U) {
+        // 仅在自瞄模式（mode == 1）下运行装甲板跟踪与控制；空闲（0）或大小符（2/3）时复位跟踪器与 ROI
+        if (has_imu && (synced_imu.mode != 1U || latest_imu.mode != 1U)) {
             tracker.reset();
             detector->reset_roi();
         } else {
@@ -174,7 +178,10 @@ int main(int argc, char** argv) {
                 }
             }
             tracker.update(slot->timestamp_ns, world_obs);
-            cmd = aimer.compute_command(tracker, synced_imu);
+            if (has_imu) {
+                imu_buffer.latest(latest_imu);
+            }
+            cmd = aimer.compute_command(tracker, latest_imu);
         }
 #else
         (void)pnp_solver;
@@ -240,7 +247,7 @@ int main(int argc, char** argv) {
                     "{\"fps\":%.1f,\"det_us\":%.1f,\"armors\":%zu,\"mode\":%u,"
                     "\"yaw\":%.4f,\"pitch\":%.4f,\"fire_hz\":%u,\"v0\":%.2f}",
                     fps, timing.total_us, armors.size(), cmd.mode, cmd.yaw, cmd.pitch,
-                    cmd.fire_rate_hz, synced_imu.bullet_speed);
+                    cmd.fire_rate_hz, latest_imu.bullet_speed);
                 telemetry.send_json(buf);
             }
         }

@@ -642,7 +642,8 @@ int run_eval(const rm_aim::AppConfig& cfg, const std::string& input_path,
         }
 
         rm_aim::GimbalCmd cmd{};
-        if (has_imu && synced_imu.mode == 0U) {
+        // 仅在自瞄模式（mode == 1）下运行装甲板跟踪；空闲或大小符模式复位跟踪器与 ROI
+        if (has_imu && synced_imu.mode != 1U) {
             tracker.reset();
             detector->reset_roi();
         } else {

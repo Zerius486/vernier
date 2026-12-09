@@ -157,10 +157,15 @@ int main(int argc, char** argv) {
             synced_imu.q = {1.0f, 0.0f, 0.0f, 0.0f};
             synced_imu.bullet_speed = 24.0f;
         }
+        rm_aim::ImuSample latest_imu = synced_imu;
+        if (has_imu) {
+            imu_buffer.latest(latest_imu);
+        }
 
         rm_aim::GimbalCmd cmd{};
 #ifdef RM_AIM_WITH_EIGEN
-        if (has_imu && synced_imu.mode == 0U) {
+        // 仅在自瞄模式（mode == 1）下运行装甲板跟踪与控制；空闲（0）或大小符（2/3）时复位跟踪器与 ROI
+        if (has_imu && (synced_imu.mode != 1U || latest_imu.mode != 1U)) {
             tracker.reset();
             detector->reset_roi();
         } else {
@@ -184,7 +189,10 @@ int main(int argc, char** argv) {
                 }
             }
             tracker.update(slot->timestamp_ns, world_obs);
-            cmd = aimer.compute_command(tracker, synced_imu);
+            if (has_imu) {
+                imu_buffer.latest(latest_imu);
+            }
+            cmd = aimer.compute_command(tracker, latest_imu);
         }
 #else
         (void)pnp_solver;

@@ -22,7 +22,7 @@
 ## 目录结构
 
 ```text
-rm_auto_aim/
+vernier/
 ├── CMakeLists.txt                   # 跨平台自适应构建（x86_64 / aarch64 / CUDA / MVS / LIGHTBAR|DOTMATRIX）
 ├── cmake/FindMVS.cmake              # 自动定位 /opt/MVS (lib/64 或 lib/aarch64)
 ├── config/example.yaml              # 配置模板与单测基准，实车部署需复制并标定为独立配置文件
